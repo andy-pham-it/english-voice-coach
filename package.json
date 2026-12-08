@@ -25,7 +25,8 @@
     "vitest": "^5.1.0"
   },
   "name": "english-voice-coach",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
