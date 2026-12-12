@@ -9,6 +9,7 @@ import {
   takePendingFirstWord,
   type Line,
 } from './sessionFlush';
+import { createUsageTracker } from './usageDelta';
 
 type View = 'home' | 'session' | 'summary' | 'context' | 'history' | 'drill';
 
@@ -276,6 +277,9 @@ function Session({ onFinished }: { onFinished: () => void }) {
   const pendingFirstWordRef = useRef<{ ms: number; at: number } | null>(null);
   /** Flush đang chạy; các flush khác chờ/chia sẻ thay vì gửi trùng snapshot. */
   const flushInFlightRef = useRef<Promise<boolean> | null>(null);
+  /** Delta usage chưa commit; generation tăng mỗi lần nối socket mới. */
+  const usageTrackerRef = useRef(createUsageTracker());
+  const usageGenRef = useRef(0);
 
   linesRef.current = lines;
 
@@ -321,8 +325,10 @@ function Session({ onFinished }: { onFinished: () => void }) {
       const all = linesRef.current;
       const flushableCount = selectFlushable(all, { final: opts?.final ?? false }).length;
       const from = sentRef.current;
-      if (from >= flushableCount) return true;
       const pending = all.slice(from, flushableCount);
+      const usage = usageTrackerRef.current.takeDelta();
+      const hasUsage = usage.audioSec > 0 || usage.tokens > 0;
+      if (pending.length === 0 && !hasUsage) return true;
       const turns: TurnEvent[] = pending.map((l) => ({
         role: l.role,
         text: l.text,
@@ -331,11 +337,15 @@ function Session({ onFinished }: { onFinished: () => void }) {
         ...(l.role === 'user' && l.firstWordMs !== undefined ? { firstWordMs: l.firstWordMs } : {}),
       }));
       try {
-        await api.events(started.id, { turns });
+        await api.events(started.id, {
+          ...(pending.length ? { turns } : {}),
+          ...(hasUsage ? { usage } : {}),
+        });
       } catch {
         return false;
       }
       sentRef.current = from + pending.length;
+      if (hasUsage) usageTrackerRef.current.commitDelta(usage);
       return true;
     })();
     flushInFlightRef.current = run;
@@ -353,6 +363,8 @@ function Session({ onFinished }: { onFinished: () => void }) {
       autoRef.current.busy = true;
       try {
         await flush();
+        usageGenRef.current += 1;
+        usageTrackerRef.current.reset();
         const { live: fresh } = await api.rebrief(id);
         live.reconnect(fresh.socket, startedRef.current!.model);
         setNotice('đã nối lại — cứ nói tiếp');
@@ -381,7 +393,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
         },
         onTurnComplete: () => setLines((prev) => closeLastLine(prev)),
         onInterrupted: () => setLines((prev) => prev),
-        onUsage: () => undefined,
+        onUsage: (u) => usageTrackerRef.current.onUsage(u, live.audioSeconds, usageGenRef.current),
         onClose: (intentional) => {
           if (intentional || autoRef.current.ended) return;
           // Google cắt socket giữa phiên (thường sau ~10-15 phút hoặc khi mạng
@@ -508,6 +520,8 @@ function Session({ onFinished }: { onFinished: () => void }) {
     setRebriefing(true);
     try {
       await flush();
+      usageGenRef.current += 1;
+      usageTrackerRef.current.reset();
       const { live } = await api.rebrief(id);
       liveRef.current?.reconnect(live.socket, startedRef.current!.model);
     } catch (e) {
