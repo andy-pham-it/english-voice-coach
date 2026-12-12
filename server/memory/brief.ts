@@ -117,6 +117,41 @@ export interface ComposeOptions {
   opener?: string;
   /** Vai AI của phiên. Mặc định `coach`. */
   coach?: CoachMode;
+  /**
+   * Các turn gần nhất của chính phiên này (chỉ dùng khi rebrief giữa phiên):
+   * thay thế recall phiên cũ trong phần `recall`.
+   */
+  recentTurns?: { role: string; text: string }[];
+}
+
+/**
+ * Khối "đang nói tới đâu" khi nối lại giữa phiên — giữ các turn MỚI nhất,
+ * không cắt đầu như `clipToTokens` (cắt đầu là mất đúng đoạn vừa nói).
+ */
+export function buildRecentTurnsBlock(
+  turns: { role: string; text: string }[],
+  budgetTokens = 220,
+): string {
+  const prefix = 'So far in this session (most recent last):';
+  const picked: string[] = []; // newest-first
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i]!;
+    const text = t.text.trim().replace(/\s+/g, ' ');
+    if (!text) continue;
+    const line = `- ${t.role}: ${text}`;
+    const trial = [prefix, ...picked, line].join('\n');
+    if (estimateTokens(trial) <= budgetTokens) {
+      picked.push(line);
+      continue;
+    }
+    if (picked.length === 0) {
+      // Turn mới nhất một mình đã vượt ngân sách: giữ nó, cắt đuôi trong turn.
+      picked.push(clipToTokens(line, Math.max(1, budgetTokens - estimateTokens(prefix) - 1)));
+    }
+    break;
+  }
+  if (picked.length === 0) return '';
+  return [prefix, ...picked.slice().reverse()].join('\n');
 }
 
 interface StateRow {
@@ -316,10 +351,14 @@ export function deriveTopic(input: {
   return `${rotation}, while watching my ${topPattern.replace(/_/g, ' ')} mistakes`;
 }
 
-export function joinBrief(parts: BriefParts, topic = ''): Brief {
+export function joinBrief(
+  parts: BriefParts,
+  topic = '',
+  budgets: Partial<Record<BriefSection, number>> = {},
+): Brief {
   const sections: string[] = [];
   for (const key of Object.keys(SECTION_BUDGET) as BriefSection[]) {
-    const body = clipToTokens(parts[key] ?? '', SECTION_BUDGET[key]);
+    const body = clipToTokens(parts[key] ?? '', budgets[key] ?? SECTION_BUDGET[key]);
     if (!body) continue;
     sections.push(`<${key}>\n${body}\n</${key}>`);
   }
@@ -355,7 +394,9 @@ export async function composeBrief(db: Db, options?: Partial<ComposeOptions>): P
 
   const state = await loadStateRows(db);
   const topic = options?.topic ?? deriveTopic({ dueVocab, topMistakes, sessionCount: state.weekSessions, coach: options?.coach });
-  const recall = await loadRecall(db, topic);
+  const recentTurns = options?.recentTurns;
+  const hasRecent = (recentTurns?.length ?? 0) > 0;
+  const recall = hasRecent ? '' : await loadRecall(db, topic);
 
   const coach = options?.coach ?? 'coach';
   const interview = coach === 'interview';
@@ -377,13 +418,32 @@ export async function composeBrief(db: Db, options?: Partial<ComposeOptions>): P
     .filter(Boolean)
     .join('\n');
 
-  return joinBrief({
+  const parts: BriefParts = {
     rules: rulesFor(coach),
     profile: profileRow?.contentMd ?? '',
     state: renderState(state, topMistakes, dueVocab),
-    recall: recall ? `Relevant earlier sessions:\n${recall}` : '',
+    recall: hasRecent ? '' : recall ? `Relevant earlier sessions:\n${recall}` : '',
     today,
-  }, topic);
+  };
+  if (!hasRecent) return joinBrief(parts, topic);
+
+  // Nối lại giữa phiên: khối turn gần nhất chiếm chỗ recall (220 token thay vì
+  // 120), nhưng tổng brief vẫn phải ≤ BRIEF_BUDGET — thu nhỏ dần từ dưới lên.
+  let budget = 220;
+  let brief = joinBrief(
+    { ...parts, recall: buildRecentTurnsBlock(recentTurns!, budget) },
+    topic,
+    { recall: budget },
+  );
+  while (brief.tokens > BRIEF_BUDGET && budget > 40) {
+    budget -= 40;
+    brief = joinBrief(
+      { ...parts, recall: buildRecentTurnsBlock(recentTurns!, budget) },
+      topic,
+      { recall: budget },
+    );
+  }
+  return brief;
 }
 
 /** Profile mặc định cho lần chạy đầu — người dùng sửa được ở tab Context. */

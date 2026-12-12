@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildRecentTurnsBlock,
   deriveTopic,
   estimateTokens,
   INTERVIEW_RULES,
@@ -96,5 +97,43 @@ describe('chunk review line', () => {
     expect(line).toContain('"make a decision"');
     expect(line).not.toContain('on the same page');
     expect(estimateTokens(line ?? '')).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('recent turns block', () => {
+  it('returns empty string for no turns', () => {
+    expect(buildRecentTurnsBlock([])).toBe('');
+  });
+
+  it('keeps the newest turn when the budget excludes the oldest', () => {
+    const turns = [
+      { role: 'user', text: 'first question about the migration timeline and the rollout plan' },
+      { role: 'assistant', text: 'second answer about the database schema and the backfill job' },
+      { role: 'user', text: 'latest question about rollback' },
+    ];
+    const block = buildRecentTurnsBlock(turns, 40);
+    expect(block).toContain('latest question about rollback');
+    expect(estimateTokens(block)).toBeLessThanOrEqual(40);
+  });
+
+  it('is chronological', () => {
+    const block = buildRecentTurnsBlock([
+      { role: 'user', text: 'one' },
+      { role: 'assistant', text: 'two' },
+      { role: 'user', text: 'three' },
+    ]);
+    expect(block.indexOf('one')).toBeLessThan(block.indexOf('two'));
+    expect(block.indexOf('two')).toBeLessThan(block.indexOf('three'));
+    expect(block).toContain('So far in this session');
+  });
+
+  it('fits the budget for a long fixture', () => {
+    const turns = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 ? 'assistant' : 'user',
+      text: `turn ${i} ` + 'word '.repeat(30),
+    }));
+    const block = buildRecentTurnsBlock(turns, 220);
+    expect(estimateTokens(block)).toBeLessThanOrEqual(220);
+    expect(block).toContain('turn 11');
   });
 });

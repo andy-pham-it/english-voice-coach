@@ -365,9 +365,16 @@ export async function rebrief(db: Db, sessionId: number): Promise<RebriefResult>
     throw Object.assign(new Error(`session đang ở trạng thái ${session.status}`), { status: 409 });
   }
 
+  const recentRows = await db
+    .select({ role: turns.role, text: turns.text })
+    .from(turns)
+    .where(eq(turns.sessionId, sessionId))
+    .orderBy(desc(turns.id))
+    .limit(12);
   const brief = await composeBrief(db, {
     topic: session.topic ?? undefined,
     coach: session.coachMode,
+    recentTurns: recentRows.reverse(),
   });
   await db
     .update(sessions)
