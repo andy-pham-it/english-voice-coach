@@ -236,5 +236,20 @@ const makeSession = () => {
   check('gõ chữ vào transcript của app', typed.includes('hello'), JSON.stringify(typed));
 }
 
+// H. Cờ setupCompleteReceived: false trước khi server xác nhận setup của socket
+//    hiện tại, true sau setupComplete, và reset khi reconnect sang socket mới —
+//    đây là tín hiệu để UI biết model đã chết ngay từ đầu (503) thay vì rớt giữa phiên.
+{
+  FakeWs.all = [];
+  const { session } = makeSession();
+  session.connect('ws://fake/h1', 'model');
+  check('trước setupComplete → cờ false', session.setupCompleteReceived === false);
+  const frame = (obj: unknown) => new TextEncoder().encode(JSON.stringify(obj)).buffer;
+  FakeWs.all.at(-1)!.onmessage?.({ data: frame({ setupComplete: {} }) } as any);
+  check('sau setupComplete → cờ true', session.setupCompleteReceived === true);
+  session.reconnect('ws://fake/h2', 'model');
+  check('reconnect → cờ reset về false', session.setupCompleteReceived === false);
+}
+
 console.log(failures ? `\n${failures} FAIL` : '\nOK');
 if (failures) process.exitCode = 1;

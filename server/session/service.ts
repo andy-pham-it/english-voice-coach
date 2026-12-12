@@ -4,7 +4,7 @@ import { mistakes, sessions, turns, usageDaily, vocab, type Session } from '../d
 import type { CoachMode } from '../db/schema.js';
 import { env } from '../env.js';
 import { composeBrief, DEFAULT_PROFILE } from '../memory/brief.js';
-import { buildLiveConfig, LIVE_MODEL } from '../live/config.js';
+import { buildLiveConfig, LIVE_MODEL, nextLiveModel } from '../live/config.js';
 import { createLiveToken, liveSocketUrl } from '../live/token.js';
 import { extractAndStore } from '../extract/run.js';
 import { learnerProfile } from '../db/schema.js';
@@ -36,10 +36,10 @@ export interface Recap {
   dueVocab: string[];
 }
 
-async function issueToken(brief: string): Promise<LiveHandle> {
+async function issueToken(brief: string, model: string): Promise<LiveHandle> {
   const token = await createLiveToken({
     apiKey: env().GEMINI_API_KEY,
-    setup: buildLiveConfig({ brief }),
+    setup: buildLiveConfig({ brief, model }),
   });
   return {
     token: token.name,
@@ -104,14 +104,15 @@ export async function startSession(
     // không có gì trên màn hình nói ra. Khác vai thì đóng phiên cũ, mở phiên mới.
     const sameCoach = active.coachMode === (options.coach ?? 'coach');
     if (age < RESUME_WINDOW_MS && active.brief && sameCoach) {
+      const model = active.liveModel ?? LIVE_MODEL;
       return {
         resumed: true,
         session: active,
         brief: active.brief,
         briefTokens: active.briefTokens ?? 0,
         recap: await getRecap(db),
-        live: await issueToken(active.brief),
-        model: active.liveModel ?? LIVE_MODEL,
+        live: await issueToken(active.brief, model),
+        model,
       };
     }
     // Cũ hơn cửa sổ resume: đóng lại để không có hai session active. Không ghi
@@ -154,7 +155,7 @@ export async function startSession(
     brief: brief.text,
     briefTokens: brief.tokens,
     recap: await getRecap(db),
-    live: await issueToken(brief.text),
+    live: await issueToken(brief.text, LIVE_MODEL),
     model: LIVE_MODEL,
   };
 }
@@ -358,12 +359,18 @@ export interface RebriefResult {
 }
 
 /** Nối lại giữa phiên với brief mới — Live API không cho sửa instruction tại chỗ. */
-export async function rebrief(db: Db, sessionId: number): Promise<RebriefResult> {
+export async function rebrief(
+  db: Db,
+  sessionId: number,
+  opts?: { fallbackFrom?: string },
+): Promise<RebriefResult> {
   const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId)).limit(1);
   if (!session) throw Object.assign(new Error('session không tồn tại'), { status: 404 });
   if (session.status !== 'active') {
     throw Object.assign(new Error(`session đang ở trạng thái ${session.status}`), { status: 409 });
   }
+  const model = nextLiveModel(opts?.fallbackFrom);
+  if (!model) throw Object.assign(new Error('no live model available'), { status: 503 });
 
   const recentRows = await db
     .select({ role: turns.role, text: turns.text })
@@ -378,14 +385,14 @@ export async function rebrief(db: Db, sessionId: number): Promise<RebriefResult>
   });
   await db
     .update(sessions)
-    .set({ brief: brief.text, briefTokens: brief.tokens })
+    .set({ brief: brief.text, briefTokens: brief.tokens, liveModel: model })
     .where(eq(sessions.id, sessionId));
 
   return {
     brief: brief.text,
     briefTokens: brief.tokens,
-    live: await issueToken(brief.text),
-    model: session.liveModel ?? LIVE_MODEL,
+    live: await issueToken(brief.text, model),
+    model,
   };
 }
 

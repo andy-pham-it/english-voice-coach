@@ -173,9 +173,10 @@ export const api = {
     }),
   events: (id: number, payload: { turns?: TurnEvent[]; usage?: { audioSec?: number; tokens?: number } }) =>
     req<{ ok: boolean }>(`/api/session/${id}/events`, { method: 'POST', body: JSON.stringify(payload) }),
-  rebrief: (id: number) =>
-    req<{ brief: string; brief_tokens: number; live: StartResult['live'] }>(`/api/session/${id}/rebrief`, {
+  rebrief: (id: number, fallbackFrom?: string) =>
+    req<{ brief: string; brief_tokens: number; model: string; live: StartResult['live'] }>(`/api/session/${id}/rebrief`, {
       method: 'POST',
+      body: fallbackFrom ? JSON.stringify({ fallbackFrom }) : undefined,
     }),
   end: (id: number, durationSec: number) =>
     req<EndResult & { ok?: boolean }>(`/api/session/${id}/end`, {

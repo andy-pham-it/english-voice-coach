@@ -88,6 +88,8 @@ export class LiveSession {
   /** Mốc cũ hơn 60s thì bỏ: không thể coi là "trả lời ngay sau câu hỏi". */
   private static readonly ANCHOR_MAX_MS = 60_000;
   private onsetFrames = 0;
+  /** True once THIS socket got setupComplete; reset in connect(). */
+  setupCompleteReceived = false;
 
   constructor(private readonly handlers: LiveHandlers) {}
 
@@ -100,6 +102,7 @@ export class LiveSession {
   }
 
   connect(socketUrl: string, model: string): void {
+    this.setupCompleteReceived = false;
     this.handlers.onStatus('connecting');
     // Cờ đóng gắn vào từng socket: khi reconnect, socket cũ đóng *sau* khi
     // socket mới đã mở, nên không thể dùng một cờ chung trên instance.
@@ -137,6 +140,7 @@ export class LiveSession {
 
   private handle(msg: any): void {
     if (msg.setupComplete) {
+      this.setupCompleteReceived = true;
       this.handlers.onStatus('ready');
       void this.initAudio();
       return;

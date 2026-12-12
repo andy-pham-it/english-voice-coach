@@ -273,6 +273,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
   const seqRef = useRef(1);
   /** Số lần tự nối lại socket, số đang nối, và cờ "đã kết thúc" để không nối lại. */
   const autoRef = useRef({ count: 0, busy: false, ended: false });
+  const fallbackAttemptedRef = useRef<Set<string>>(new Set());
   /** Độ trễ của tiếng đầu tiên gần nhất, chờ gắn vào lượt người học mới kế tiếp. */
   const pendingFirstWordRef = useRef<{ ms: number; at: number } | null>(null);
   /** Flush đang chạy; các flush khác chờ/chia sẻ thay vì gửi trùng snapshot. */
@@ -365,8 +366,9 @@ function Session({ onFinished }: { onFinished: () => void }) {
         await flush();
         usageGenRef.current += 1;
         usageTrackerRef.current.reset();
-        const { live: fresh } = await api.rebrief(id);
-        live.reconnect(fresh.socket, startedRef.current!.model);
+        const { live: fresh, model } = await api.rebrief(id);
+        startedRef.current!.model = model;
+        live.reconnect(fresh.socket, model);
         setNotice('đã nối lại — cứ nói tiếp');
         setError(null);
       } catch (e) {
@@ -396,6 +398,37 @@ function Session({ onFinished }: { onFinished: () => void }) {
         onUsage: (u) => usageTrackerRef.current.onUsage(u, live.audioSeconds, usageGenRef.current),
         onClose: (intentional) => {
           if (intentional || autoRef.current.ended) return;
+          // Model chết trước setupComplete (vd 503 high demand): thử model
+          // kế tiếp đúng 1 lần cho mỗi model đã thử, thay vì đốt lượt reconnect
+          // thường vốn luôn xin lại cùng một model.
+          const currentModel = startedRef.current?.model;
+          if (
+            !live.setupCompleteReceived &&
+            currentModel &&
+            !fallbackAttemptedRef.current.has(currentModel)
+          ) {
+            fallbackAttemptedRef.current.add(currentModel);
+            void (async () => {
+              const id = startedRef.current?.id;
+              if (!id) return;
+              try {
+                await flush();
+                usageGenRef.current += 1;
+                usageTrackerRef.current.reset();
+                const result = await api.rebrief(id, currentModel);
+                startedRef.current!.model = result.model;
+                setNotice('đang chuyển sang model dự phòng…');
+                live.reconnect(result.live.socket, result.model);
+              } catch (e) {
+                if (e instanceof ApiError && e.status === 503) {
+                  setError('AI đang quá tải ở mọi model — bấm “Kết thúc” để lưu phiên này rồi thử lại sau.');
+                } else {
+                  setError(e instanceof Error ? e.message : 'không nối lại được');
+                }
+              }
+            })();
+            return;
+          }
           // Google cắt socket giữa phiên (thường sau ~10-15 phút hoặc khi mạng
           // đổi Wi-Fi ↔ 4G). Transcript trên server vẫn còn: nối lại bằng token
           // mới + brief mới, giới hạn 2 lần để không lặp vô hạn.
@@ -522,8 +555,9 @@ function Session({ onFinished }: { onFinished: () => void }) {
       await flush();
       usageGenRef.current += 1;
       usageTrackerRef.current.reset();
-      const { live } = await api.rebrief(id);
-      liveRef.current?.reconnect(live.socket, startedRef.current!.model);
+      const { live, model } = await api.rebrief(id);
+      startedRef.current!.model = model;
+      liveRef.current?.reconnect(live.socket, model);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'không nạp lại được ngữ cảnh');
     } finally {

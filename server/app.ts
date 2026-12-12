@@ -202,7 +202,9 @@ export function createApp() {
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'invalid_session_id' }, 400);
     try {
-      const result = await rebrief(getDb(), id);
+      const body = (await c.req.json().catch(() => null)) as { fallbackFrom?: unknown } | null;
+      const fallbackFrom = typeof body?.fallbackFrom === 'string' ? body.fallbackFrom : undefined;
+      const result = await rebrief(getDb(), id, { fallbackFrom });
       return c.json({
         brief: result.brief,
         brief_tokens: result.briefTokens,

@@ -10,6 +10,17 @@ export const LIVE_MODEL_FALLBACKS = [
   'models/gemini-2.5-flash-native-audio-latest',
 ] as const;
 
+/**
+ * Model kế tiếp sau `failed` trong chuỗi fallback; không rõ/undefined thì
+ *model chính, hết chuỗi thì null để caller báo hết lựa chọn thay vì lặp lại.
+ */
+export function nextLiveModel(failed?: string): string | null {
+  const list: readonly string[] = LIVE_MODEL_FALLBACKS;
+  const idx = failed ? list.indexOf(failed) : -1;
+  if (idx < 0) return list[0] ?? null;
+  return list[idx + 1] ?? null;
+}
+
 export const DEFAULT_VOICE = 'Puck';
 
 /**
