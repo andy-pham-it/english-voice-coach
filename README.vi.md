@@ -36,9 +36,9 @@ Chọn vai ở Home (lựa chọn được lưu trong `sessionStorage`). Bạn c
 | Vai | AI làm gì | Dùng khi nào |
 |---|---|---|
 | `coach` — "Coach (sửa lỗi)" | Luôn nói tiếng Anh, 2–4 câu ngắn. Sửa tối đa 2 lỗi quan trọng mỗi lượt theo sai → đúng → một lý do ngắn, rồi tiếp tục hỏi. | Hội thoại công việc hằng ngày. |
-| `interview` — "Phỏng vấn (không sửa)" | Giữ vai hội đồng tuyển dụng: không dạy, không sửa grammar, hỏi từng câu một, ép chi tiết và con số, cắt câu quá 90 giây. Phút thứ 8 chấm clarity / depth / numbers / honesty 1–5 rồi đưa một câu mẫu 4 câu. | Phỏng vấn thử dưới áp lực. |
+| `interview` — "Phỏng vấn (không sửa)" | Giữ vai hội đồng tuyển dụng: không dạy, không sửa grammar, hỏi từng câu một, ép chi tiết và con số, cắt câu quá 90 giây. Chấm điểm diễn ra sau phiên: Summary hiển thị clarity / depth / numbers / honesty 1–5 kèm bằng chứng, và một câu mẫu 4 câu. | Phỏng vấn thử dưới áp lực. |
 | `reflex` — "Phản xạ (20 giây)" | 12–15 câu hỏi nhanh, mỗi câu tối đa 10 từ; trả lời trong 15–20 giây. Quá 20 giây thì cắt bằng "Next.". Cuối buổi: 3 câu trả lời dở nhất kèm câu mẫu 15 giây và một từ đệm cần bỏ. | Trả lời nhanh trong phỏng vấn và small talk. |
-| `reason` — "Reason" | Trước khi trả lời bạn phải nêu khung 4 phần: PREP (Point, Reason, Example, Point), Problem–Cause–Fix–Impact, hoặc STAR. AI hỏi đúng một câu cho phần thiếu, cắt ngang ở 45 giây nếu chưa có khung, và bắt bạn hỏi lại một câu làm rõ sau mỗi 3 lượt. Không sửa grammar trong lúc chạy. Phút thứ 8 chấm structure / reasoning / evidence / conversation flow 1–5, mỗi mục một dòng bằng chứng, rồi đưa một câu mẫu 4 câu dùng khung bạn làm dở nhất. | Tư duy có cấu trúc và duy trì hội thoại. |
+| `reason` — "Reason" | Trước khi trả lời bạn phải nêu khung 4 phần: PREP (Point, Reason, Example, Point), Problem–Cause–Fix–Impact, hoặc STAR. AI hỏi đúng một câu cho phần thiếu, cắt ngang ở 45 giây nếu chưa có khung, và bắt bạn hỏi lại một câu làm rõ sau mỗi 3 lượt. Không sửa grammar trong lúc chạy. Chấm điểm diễn ra sau phiên: Summary hiển thị structure / reasoning / evidence / conversation flow 1–5, mỗi mục một dòng bằng chứng, và một câu mẫu 4 câu dùng khung bạn làm dở nhất. | Tư duy có cấu trúc và duy trì hội thoại. |
 
 Vai chỉ đổi RULES và chủ đề được suy ra. Luồng Live API, trích xuất và summary dùng chung.
 
