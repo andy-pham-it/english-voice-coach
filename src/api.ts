@@ -68,6 +68,8 @@ export interface TurnEvent {
   createdAt: string;
   /** Chỉ ở role='user': ms từ lúc AI nói xong tới tiếng đầu tiên. */
   firstWordMs?: number;
+  /** Stable per-line idempotency key (`<sessionId>:<lineId>`), set by the client. */
+  key?: string;
 }
 
 export interface CorrectionItem {

@@ -37,6 +37,8 @@ export interface LiveHandlers {
    * phiên — UI nên nối lại chứ không bỏ im lặng (phiên 10–20 phút rất dễ bị).
    */
   onClose?: (intentional: boolean, reason: string) => void;
+  /** Fired on every serverContent.turnComplete, duplex or PTT. */
+  onTurnComplete?: () => void;
 }
 
 const WORKLET = `
@@ -159,7 +161,10 @@ export class LiveSession {
         this.stopPlayback();
         this.handlers.onInterrupted();
       }
-      if (sc.turnComplete && !this.duplex) this.handlers.onStatus('ready');
+      if (sc.turnComplete) {
+        this.handlers.onTurnComplete?.();
+        if (!this.duplex) this.handlers.onStatus('ready');
+      }
     }
 
     if (msg.usageMetadata) {

@@ -2,6 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, isCoachMode, type CoachMode, type ContextResult, type DrillItem, type EndResult, type SessionDetail, type SessionListItem, type StartResult, type TurnEvent } from './api';
 import { LiveSession, type LiveStatus } from './live';
 import { probeMicrophone, type MicProbe } from './mic';
+import {
+  appendLine,
+  closeLastLine,
+  selectFlushable,
+  takePendingFirstWord,
+  type Line,
+} from './sessionFlush';
 
 type View = 'home' | 'session' | 'summary' | 'context' | 'history' | 'drill';
 
@@ -241,13 +248,6 @@ function Home({
   );
 }
 
-interface Line {
-  id: number;
-  role: 'user' | 'assistant';
-  text: string;
-  createdAt: string;
-}
-
 /** Live API cắt socket sau khoảng 10-15 phút; cho phép cứu phiên 2 lần là đủ. */
 const MAX_AUTO_RECONNECT = 2;
 
@@ -269,57 +269,80 @@ function Session({ onFinished }: { onFinished: () => void }) {
   const startRef = useRef<Promise<StartResult> | null>(null);
   const sentRef = useRef(0);
   const linesRef = useRef<Line[]>([]);
-  const lastRoleRef = useRef<'user' | 'assistant' | null>(null);
   const seqRef = useRef(1);
   /** Số lần tự nối lại socket, số đang nối, và cờ "đã kết thúc" để không nối lại. */
   const autoRef = useRef({ count: 0, busy: false, ended: false });
-  /** Độ trễ chờ gửi kèm lượt nói kế tiếp của người học (ms từ lúc AI nói xong). */
-  const latenciesRef = useRef<number[]>([]);
+  /** Độ trễ của tiếng đầu tiên gần nhất, chờ gắn vào lượt người học mới kế tiếp. */
+  const pendingFirstWordRef = useRef<{ ms: number; at: number } | null>(null);
+  /** Flush đang chạy; các flush khác chờ/chia sẻ thay vì gửi trùng snapshot. */
+  const flushInFlightRef = useRef<Promise<boolean> | null>(null);
 
   linesRef.current = lines;
 
-  const append = useCallback((role: 'user' | 'assistant', text: string) => {
-    setLines((prev) => {
-      const last = prev[prev.length - 1];
-      if (last && last.role === role && lastRoleRef.current === role) {
-        const merged = [...prev];
-        merged[merged.length - 1] = { ...last, text: last.text + text };
-        return merged;
-      }
-      lastRoleRef.current = role;
-      return [...prev, { id: seqRef.current++, role, text, createdAt: new Date().toISOString() }];
-    });
+  const append = useCallback((role: Line['role'], text: string) => {
+    // Độ trễ đo bằng năng lượng gắn vào lượt người học MỚI được tạo (không gắn
+    // vào chunk gộp tiếp theo của cùng lượt) và chỉ khi còn tươi trong 60s.
+    const last = linesRef.current[linesRef.current.length - 1];
+    const willMerge = !!last && last.role === role && !last.closed;
+    let firstWordMs: number | undefined;
+    if (role === 'user' && !willMerge) {
+      const taken = takePendingFirstWord(pendingFirstWordRef.current, Date.now());
+      pendingFirstWordRef.current = null;
+      if (taken !== null) firstWordMs = taken;
+    }
+    const line: Line = {
+      id: seqRef.current++,
+      role,
+      text,
+      createdAt: new Date().toISOString(),
+      closed: false,
+      ...(firstWordMs !== undefined ? { firstWordMs } : {}),
+    };
+    setLines((prev) => appendLine(prev, line));
   }, []);
 
-  const flush = useCallback(async () => {
-    const started = startedRef.current;
-    if (!started) return;
-    const pending = linesRef.current.slice(sentRef.current);
-    if (pending.length === 0) return;
-    sentRef.current = linesRef.current.length;
-    const turns: TurnEvent[] = [];
-    const shifted: number[] = [];
-    for (const l of pending) {
-      const turn: TurnEvent = { role: l.role, text: l.text, createdAt: l.createdAt };
-      // Độ trễ đo được gắn vào lượt người học kế tiếp chưa gửi. Transcript đến
-      // theo chunk nên không thể gắn chính xác vào chunk đầu — chỉ cần đúng lượt.
-      if (l.role === 'user') {
-        const ms = latenciesRef.current.shift();
-        if (ms !== undefined) {
-          turn.firstWordMs = ms;
-          shifted.push(ms);
-        }
+  /**
+   * Gửi các lượt đã đóng. Đuôi đang lớn chỉ được gửi khi `final` (kết thúc
+   * phiên). Cursor chỉ tiến sau khi server nhận thành công; khi hỏng thì giữ
+   * nguyên để lần sau gửi lại đúng snapshot đó. Trả false khi gửi hỏng để
+   * `end()` quyết định thử lại thay vì âm thầm mất đoạn cuối.
+   */
+  const flush = useCallback((opts?: { final?: boolean }): Promise<boolean> => {
+    const inFlight = flushInFlightRef.current;
+    if (inFlight) {
+      // Một flush thường đang chạy mà caller cần flush cuối: chờ nó xong rồi
+      // chạy tiếp flush final, thay vì dùng chung kết quả của snapshot thường.
+      if (!opts?.final) return inFlight;
+      return inFlight.then(() => flush(opts));
+    }
+    const run = (async (): Promise<boolean> => {
+      const started = startedRef.current;
+      if (!started) return true;
+      const all = linesRef.current;
+      const flushableCount = selectFlushable(all, { final: opts?.final ?? false }).length;
+      const from = sentRef.current;
+      if (from >= flushableCount) return true;
+      const pending = all.slice(from, flushableCount);
+      const turns: TurnEvent[] = pending.map((l) => ({
+        role: l.role,
+        text: l.text,
+        createdAt: l.createdAt,
+        key: `${started.id}:${l.id}`,
+        ...(l.role === 'user' && l.firstWordMs !== undefined ? { firstWordMs: l.firstWordMs } : {}),
+      }));
+      try {
+        await api.events(started.id, { turns });
+      } catch {
+        return false;
       }
-      turns.push(turn);
-    }
-    try {
-      await api.events(started.id, { turns });
-    } catch {
-      // Gửi hỏng thì trả các giá trị đã lấy lại hàng đợi, nếu không lần gửi sau
-      // sẽ gắn độ trễ của câu mới vào lượt cũ.
-      if (shifted.length) latenciesRef.current.unshift(...shifted);
-      sentRef.current -= pending.length; // gửi lại ở lần sau
-    }
+      sentRef.current = from + pending.length;
+      return true;
+    })();
+    flushInFlightRef.current = run;
+    void run.then(() => {
+      if (flushInFlightRef.current === run) flushInFlightRef.current = null;
+    });
+    return run;
   }, []);
 
   /** Nối lại Live socket sau khi bị cắt: đẩy nốt turn đang chờ rồi xin token mới. */
@@ -353,7 +376,10 @@ function Session({ onFinished }: { onFinished: () => void }) {
         },
         onUserText: (t) => append('user', t),
         onAiText: (t) => append('assistant', t),
-        onFirstWord: (ms) => latenciesRef.current.push(ms),
+        onFirstWord: (ms) => {
+          pendingFirstWordRef.current = { ms, at: Date.now() };
+        },
+        onTurnComplete: () => setLines((prev) => closeLastLine(prev)),
         onInterrupted: () => setLines((prev) => prev),
         onUsage: () => undefined,
         onClose: (intentional) => {
@@ -447,7 +473,17 @@ function Session({ onFinished }: { onFinished: () => void }) {
     if (ending) return;
     setEnding(true);
     autoRef.current.ended = true;
-    await flush();
+    // Đoạn cuối phải tới server trước khi đóng socket/kết thúc phiên. Gửi hỏng
+    // thì thử lại đúng một lần; vẫn hỏng thì dừng ở đây (không disconnect,
+    // không api.end) để người dùng bấm Kết thúc thử lại, thay vì mất lượt nói.
+    let flushed = await flush({ final: true });
+    if (!flushed) flushed = await flush({ final: true });
+    if (!flushed) {
+      autoRef.current.ended = false;
+      setEnding(false);
+      setError('Chưa gửi được đoạn cuối — bấm “Kết thúc” để thử lại.');
+      return;
+    }
     liveRef.current?.disconnect();
     const id = startedRef.current?.id;
     if (id) {
