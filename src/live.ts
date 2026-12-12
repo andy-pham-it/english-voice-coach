@@ -97,6 +97,10 @@ export class LiveSession {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
+  get connecting(): boolean {
+    return this.ws?.readyState === WebSocket.CONNECTING;
+  }
+
   get audioSeconds(): number {
     return this.audioBytes / 32000;
   }

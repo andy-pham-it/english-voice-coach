@@ -266,6 +266,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
   const [typed, setTyped] = useState('');
 
   const liveRef = useRef<LiveSession | null>(null);
+  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startedRef = useRef<{ id: number; model: string } | null>(null);
   const startRef = useRef<Promise<StartResult> | null>(null);
   const sentRef = useRef(0);
@@ -383,6 +384,10 @@ function Session({ onFinished }: { onFinished: () => void }) {
 
   const connect = useCallback(
     (started: StartResult) => {
+      // StrictMode remount trong grace 300ms: socket cũ còn sống thì giữ nguyên
+      // instance — token là single-use, gọi connect() lại bằng token đã dùng sẽ fail.
+      const existing = liveRef.current;
+      if (existing && (existing.connected || existing.connecting)) return;
       const live = new LiveSession({
         onStatus: (s, d) => {
           setStatus(s);
@@ -450,6 +455,10 @@ function Session({ onFinished }: { onFinished: () => void }) {
   );
 
   useEffect(() => {
+    if (disconnectTimerRef.current) {
+      clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = null;
+    }
     let cancelled = false;
     (async () => {
       // StrictMode ở dev mount effect hai lần; nếu gọi api.start hai lần thì
@@ -481,6 +490,10 @@ function Session({ onFinished }: { onFinished: () => void }) {
       cancelled = true;
       clearInterval(timer);
       clearInterval(flusher);
+      // Rời màn Session (đổi tab): đóng mic/socket sau 300ms grace. Remount
+      // trong grace (StrictMode) huỷ timer này ở đầu effect và tái dùng instance.
+      if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = setTimeout(() => liveRef.current?.disconnect(), 300);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

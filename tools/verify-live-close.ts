@@ -251,5 +251,17 @@ const makeSession = () => {
   check('reconnect → cờ reset về false', session.setupCompleteReceived === false);
 }
 
+// I. disconnect() phải dừng mic tracks thật, không chỉ đóng socket — nếu không
+//    đổi tab/chuyển màn sẽ để đèn mic sáng và rò quyền micro.
+{
+  const { session } = makeSession();
+  let stopped = 0;
+  (session as any).mic = {
+    getTracks: () => [{ stop: () => { stopped++; } }, { stop: () => { stopped++; } }],
+  };
+  session.disconnect();
+  check('disconnect dừng mọi mic track', stopped === 2, `stopped=${stopped}`);
+}
+
 console.log(failures ? `\n${failures} FAIL` : '\nOK');
 if (failures) process.exitCode = 1;
