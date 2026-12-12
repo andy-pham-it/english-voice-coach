@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { mistakes, sessions, turns, usageDaily, vocab, type Session } from '../db/schema.js';
+import { mistakes, sessions, turns, usageDaily, vocab, type Session, type SessionScores } from '../db/schema.js';
 import type { CoachMode } from '../db/schema.js';
 import { env } from '../env.js';
 import { composeBrief, DEFAULT_PROFILE } from '../memory/brief.js';
@@ -265,6 +265,7 @@ export interface EndResult {
   items?: { wrong: string; right: string; pattern: string; note: string }[];
   phrases?: string[];
   tomorrow?: { en: string; vi: string; tag: string }[];
+  scores?: SessionScores | null;
   latency?: LatencyStats | null;
   error?: string;
 }
@@ -289,6 +290,7 @@ export async function endSession(
       topic: session.topic,
       extract: 'skipped',
       corrections: 0,
+      scores: session.scores ?? null,
       latency,
     };
   }
@@ -330,6 +332,10 @@ export async function endSession(
       })),
       phrases: result.extraction.new_phrases.map((p) => p.en),
       tomorrow: result.extraction.tomorrow,
+      scores:
+        result.extraction.rubric.length > 0
+          ? { rubric: result.extraction.rubric, modelAnswer: result.extraction.model_answer }
+          : null,
       latency,
     };
   } catch (error) {

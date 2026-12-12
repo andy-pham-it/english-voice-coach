@@ -85,6 +85,17 @@ export interface TomorrowPhrase {
   tag: string;
 }
 
+export interface RubricItem {
+  criterion: string;
+  score: number;
+  evidence: string;
+}
+
+export interface SessionScores {
+  rubric: RubricItem[];
+  modelAnswer: string;
+}
+
 export interface EndResult {
   sessionId: number;
   status: string;
@@ -97,6 +108,7 @@ export interface EndResult {
   items?: CorrectionItem[];
   phrases?: string[];
   tomorrow?: TomorrowPhrase[];
+  scores?: SessionScores | null;
   latency?: { count: number; medianMs: number } | null;
   error?: string;
 }
@@ -124,6 +136,7 @@ export interface SessionDetail extends SessionListItem {
   endedAt: string | null;
   brief: string | null;
   briefTokens: number | null;
+  scores: SessionScores | null;
   turns: SessionTurn[];
 }
 
@@ -184,7 +197,7 @@ export const api = {
       body: JSON.stringify({ durationSec }),
     }),
   extract: (id: number) =>
-    req<{ ok?: boolean; extract?: string; summary: string | null; topic?: string; corrections?: number; items?: CorrectionItem[]; phrases?: string[]; tomorrow?: TomorrowPhrase[] }>(
+    req<{ ok?: boolean; extract?: string; summary: string | null; topic?: string; corrections?: number; items?: CorrectionItem[]; phrases?: string[]; tomorrow?: TomorrowPhrase[]; scores?: SessionScores | null }>(
       `/api/session/${id}/extract`,
       { method: 'POST' },
     ),

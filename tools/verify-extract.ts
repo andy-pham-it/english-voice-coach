@@ -288,6 +288,8 @@ try {
     tomorrow: [fixtureTomorrow],
     used_phrases: ['push back'],
     fixed_patterns: [],
+    rubric: [],
+    model_answer: '',
   };
   await applyExtraction(db, sid2, fixtureExtraction, { provider: 'test', model: 'test', tokens: 0 });
   const runOnce = await db.select().from(vocab).where(eq(vocab.phrase, 'push back'));
@@ -344,6 +346,8 @@ try {
       tomorrow: [],
       used_phrases: [],
       fixed_patterns: [],
+      rubric: [],
+      model_answer: '',
     },
     { provider: 'test', model: 'test', tokens: 0 },
   );

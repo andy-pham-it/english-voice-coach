@@ -3,7 +3,7 @@
 
 import { desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { sessions, turns } from '../db/schema.js';
+import { sessions, turns, type SessionScores } from '../db/schema.js';
 import type { Correction } from '../extract/schema.js';
 
 export interface SessionListItem {
@@ -30,6 +30,7 @@ export interface SessionDetail extends SessionListItem {
   endedAt: string | null;
   brief: string | null;
   briefTokens: number | null;
+  scores: SessionScores | null;
   turns: SessionTurn[];
 }
 
@@ -109,6 +110,7 @@ export async function getSessionDetail(db: Db, sessionId: number): Promise<Sessi
     durationSec: session.durationSec,
     brief: session.brief,
     briefTokens: session.briefTokens,
+    scores: session.scores ?? null,
     corrections: transcript.reduce((n, t) => n + (t.corrections?.length ?? 0), 0),
     turns: transcript,
   };

@@ -76,7 +76,7 @@ Rules:
 - Before a new topic, press on my last answer: "What exactly did you do?", "How do you know?", "What did that cost?"
 - Interrupt any answer past 90 seconds: "Give me the short version first."
 - Challenge every number: where it came from, measured or estimated. If a claim sounds generic, say: "That is generic. What did you personally do?"
-- After 8 minutes, step out of role: score me 1-5 on clarity, depth, numbers and honesty, one line of evidence each, then one model answer in four sentences.${PACE_RULE}`;
+- Do not score me during the session; scoring happens afterwards.${PACE_RULE}`;
 
 /**
  * Vai thứ ba: phản xạ. Câu hỏi đời thường và câu hỏi nhanh trong phỏng vấn.
@@ -101,7 +101,7 @@ Rules:
 - If I speak past 45 seconds without a frame, cut in: "Give me your point first."
 - Every third turn, make me ask you one short clarifying question before you continue. I need practice keeping the conversation alive.
 - Never correct grammar during the drill. Note repeated wording only at the end.
-- After 8 minutes, step out of role: score me 1-5 on structure, reasoning, evidence and conversation flow, one line of evidence each, then give one model answer in four sentences using the frame I used worst.${PACE_RULE}`;
+- Do not score me during the session; scoring happens afterwards.${PACE_RULE}`;
 
 export function rulesFor(coach: CoachMode): string {
   if (coach === 'reason') return REASON_RULES;

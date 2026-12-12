@@ -29,6 +29,7 @@ export interface ExtractContext {
   topMistakes?: string[];
   /** Cụm đang đến hạn — chỉ những cụm này mới được tính là `used_phrases`. */
   duePhrases?: string[];
+  coachMode?: string;
 }
 
 export interface ExtractOptions {
@@ -145,9 +146,18 @@ export async function applyExtraction(
   }
 
   const now = new Date();
+  const scores =
+    extraction.rubric.length > 0 ? { rubric: extraction.rubric, modelAnswer: extraction.model_answer } : null;
   const updated = await db
     .update(sessions)
-    .set({ topic: extraction.topic, summary: extraction.summary, status: 'ended', endedAt: now, tomorrow: extraction.tomorrow })
+    .set({
+      topic: extraction.topic,
+      summary: extraction.summary,
+      status: 'ended',
+      endedAt: now,
+      tomorrow: extraction.tomorrow,
+      ...(scores ? { scores } : {}),
+    })
     .where(eq(sessions.id, sessionId))
     .returning({ id: sessions.id });
 
@@ -333,6 +343,7 @@ export async function extractAndStore(
       topic: sessions.topic,
       durationSec: sessions.durationSec,
       summary: sessions.summary,
+      coachMode: sessions.coachMode,
     })
     .from(sessions)
     .where(eq(sessions.id, sessionId))
@@ -364,6 +375,7 @@ export async function extractAndStore(
     durationSec: session.durationSec,
     topMistakes: topMistakes.map((m) => m.pattern),
     duePhrases: duePhrases.map((v) => v.phrase),
+    coachMode: session.coachMode ?? undefined,
   }, options);
 
   const applied = await applyExtraction(db, sessionId, run.extraction, {

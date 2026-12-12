@@ -46,6 +46,19 @@ export const extractionSchema = z.object({
    * ghi nhận là đã sửa, nên bị nhắc lại mãi.
    */
   fixed_patterns: z.array(z.enum(MISTAKE_PATTERNS)).max(MAX_FIXED_PATTERNS).default([]),
+  /** Chấm điểm theo rubric của vai phiên — chỉ interview/reason có. */
+  rubric: z
+    .array(
+      z.object({
+        criterion: z.string().min(1).max(40),
+        score: z.number().int().min(1).max(5),
+        evidence: z.string().max(180),
+      }),
+    )
+    .max(4)
+    .default([]),
+  /** Đoạn trả lời mẫu 4 câu cho câu hỏi chính của phiên, nếu vai có chấm điểm. */
+  model_answer: z.string().max(1200).default(''),
 });
 
 export type Correction = z.infer<typeof correctionSchema>;
@@ -119,6 +132,36 @@ export const extractionJsonSchema = {
         description: 'Pattern trong danh sách Mistakes this learner repeats often mà phiên này đã dùng đúng',
       },
     },
+    rubric: {
+      type: 'array',
+      maxItems: 4,
+      description: 'Điểm 1-5 theo từng tiêu chí của vai phiên; rỗng nếu vai không chấm điểm',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          criterion: { type: 'string', description: 'Tên tiêu chí, tiếng Anh ngắn' },
+          score: { type: 'integer', minimum: 1, maximum: 5 },
+          evidence: { type: 'string', maxLength: 180, description: 'Bằng chứng ngắn trong phiên' },
+        },
+        required: ['criterion', 'score', 'evidence'],
+      },
+    },
+    model_answer: {
+      type: 'string',
+      maxLength: 1200,
+      description: 'Đoạn trả lời mẫu khoảng 4 câu cho câu hỏi chính; rỗng nếu vai không chấm điểm',
+    },
   },
-  required: ['topic', 'summary', 'corrections', 'new_phrases', 'tomorrow', 'used_phrases', 'fixed_patterns'],
+  required: [
+    'topic',
+    'summary',
+    'corrections',
+    'new_phrases',
+    'tomorrow',
+    'used_phrases',
+    'fixed_patterns',
+    'rubric',
+    'model_answer',
+  ],
 } as const;

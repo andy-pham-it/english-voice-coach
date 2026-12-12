@@ -45,9 +45,21 @@ export function buildExtractPrompt(
     durationSec?: number | null;
     topMistakes?: string[];
     duePhrases?: string[];
+    coachMode?: string;
   } = {},
 ): string {
   const lines: string[] = [];
+  if (context.coachMode === 'interview') {
+    lines.push(
+      'Mode scoring (interview): fill `rubric` with one item per criterion — clarity, depth, numbers, honesty — each scored 1-5 with a short evidence note from the transcript. `model_answer`: about 4 sentences answering the main interview question of this session the way the learner should have.',
+    );
+  } else if (context.coachMode === 'reason') {
+    lines.push(
+      'Mode scoring (reason): fill `rubric` with one item per criterion — structure, reasoning, evidence, conversation flow — each scored 1-5 with a short evidence note from the transcript. `model_answer`: about 4 sentences, a well-structured answer to the main reasoning question of this session.',
+    );
+  } else {
+    lines.push('Mode scoring: this session has none — return `rubric` as [] and `model_answer` as "".');
+  }
   if (context.topicHint) lines.push(`Session topic (working title): ${context.topicHint}`);
   if (context.durationSec) lines.push(`Duration: ${Math.round(context.durationSec / 60)} minutes`);
   if (context.topMistakes?.length) {

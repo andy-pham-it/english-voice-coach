@@ -58,7 +58,7 @@ try {
   await applyExtraction(
     db,
     s1,
-    { topic: 'probe', summary: 'probe', corrections: [], new_phrases: [], tomorrow: [], used_phrases: [phrase], fixed_patterns: [] },
+    { topic: 'probe', summary: 'probe', corrections: [], new_phrases: [], tomorrow: [], used_phrases: [phrase], fixed_patterns: [], rubric: [], model_answer: '' },
     { provider: 'test', model: 'test', tokens: 0 },
   );
   const afterUsed = (await db.select().from(vocab).where(eq(vocab.phrase, phrase)).limit(1))[0]!;
@@ -82,6 +82,8 @@ try {
       tomorrow: [],
       used_phrases: [],
       fixed_patterns: [],
+      rubric: [],
+      model_answer: '',
     },
     { provider: 'test', model: 'test', tokens: 0 },
   );
@@ -94,7 +96,7 @@ try {
   await applyExtraction(
     db,
     s3,
-    { topic: 'probe', summary: 'probe', corrections: [], new_phrases: [], tomorrow: [], used_phrases: [], fixed_patterns: [pattern] },
+    { topic: 'probe', summary: 'probe', corrections: [], new_phrases: [], tomorrow: [], used_phrases: [], fixed_patterns: [pattern], rubric: [], model_answer: '' },
     { provider: 'test', model: 'test', tokens: 0 },
   );
   const afterFix = (await db.select().from(mistakes).where(eq(mistakes.pattern, pattern)).limit(1))[0]!;

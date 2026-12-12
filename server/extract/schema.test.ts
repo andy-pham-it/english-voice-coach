@@ -24,3 +24,31 @@ describe('extractionSchema new_phrases', () => {
     expect(() => extractionSchema.parse({ ...base, new_phrases: ['old phrase'] })).toThrow();
   });
 });
+
+describe('extractionSchema mode scores', () => {
+  const rubric = [
+    { criterion: 'clarity', score: 4, evidence: 'Gave a clear structure.' },
+    { criterion: 'depth', score: 3, evidence: 'Shallow on trade-offs.' },
+  ];
+
+  it('accepts a rubric and a model answer', () => {
+    const parsed = extractionSchema.parse({ ...base, rubric, model_answer: 'I led the migration because…' });
+    expect(parsed.rubric).toEqual(rubric);
+    expect(parsed.model_answer).toContain('migration');
+  });
+
+  it('rejects a score above 5', () => {
+    expect(() =>
+      extractionSchema.parse({
+        ...base,
+        rubric: [{ criterion: 'clarity', score: 6, evidence: 'Too high.' }],
+      }),
+    ).toThrow();
+  });
+
+  it('defaults rubric and model_answer when absent', () => {
+    const parsed = extractionSchema.parse({ ...base });
+    expect(parsed.rubric).toEqual([]);
+    expect(parsed.model_answer).toBe('');
+  });
+});

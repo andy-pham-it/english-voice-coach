@@ -699,6 +699,7 @@ function Summary({ onContext, onHome }: { onContext: () => void; onHome: () => v
         items: result.items,
         phrases: result.phrases,
         tomorrow: result.tomorrow,
+        scores: result.scores,
       };
       setData(next);
       sessionStorage.setItem('summary', next.summary ?? '');
@@ -738,6 +739,31 @@ function Summary({ onContext, onHome }: { onContext: () => void; onHome: () => v
             Độ trễ điển hình: <b>{(data.latency.medianMs / 1000).toFixed(1)}s</b> từ lúc AI nói xong tới tiếng
             đầu tiên ({data.latency.count} lượt). Mục tiêu: dưới 3 giây.
           </p>
+        )}
+
+        {data?.scores && data.scores.rubric.length > 0 && (
+          <>
+            <h2>Điểm theo tiêu chí</h2>
+            <ul className="list">
+              {data.scores.rubric.map((r, i) => (
+                <li key={i}>
+                  <b>{r.criterion}</b>: {r.score}/5
+                  {r.evidence ? <div className="hint">{r.evidence}</div> : null}
+                </li>
+              ))}
+            </ul>
+            {data.scores.modelAnswer && (
+              <>
+                <h2>Câu trả lời mẫu</h2>
+                <p>
+                  {data.scores.modelAnswer}{' '}
+                  <button className="say" onClick={() => speak(data.scores!.modelAnswer)}>
+                    Đọc
+                  </button>
+                </p>
+              </>
+            )}
+          </>
         )}
 
         {pending && (

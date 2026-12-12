@@ -139,7 +139,7 @@ async function callGemini(call: ProviderCall): Promise<ProviderResult> {
           contents: [{ role: 'user', parts: [{ text: call.prompt }] }],
           generationConfig: {
             temperature: 0.2,
-            maxOutputTokens: 2000,
+            maxOutputTokens: 3000,
             responseMimeType: 'application/json',
             responseSchema: geminiExtractionSchema,
           },

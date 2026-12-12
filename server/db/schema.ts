@@ -58,6 +58,17 @@ export const SESSION_STATUSES = ['active', 'ended', 'abandoned'] as const;
 export const COACH_MODES = ['coach', 'interview', 'reflex', 'reason'] as const;
 export type CoachMode = (typeof COACH_MODES)[number];
 
+export interface RubricItem {
+  criterion: string;
+  score: number;
+  evidence: string;
+}
+
+export interface SessionScores {
+  rubric: RubricItem[];
+  modelAnswer: string;
+}
+
 export const learnerProfile = pgTable('learner_profile', {
   id: smallint('id').primaryKey().default(1),
   contentMd: text('content_md').notNull(),
@@ -78,6 +89,8 @@ export const sessions = pgTable('sessions', {
   briefTokens: integer('brief_tokens'),
   /** 3 câu dùng được ở chỗ làm, sinh từ lỗi của chính phiên này. */
   tomorrow: jsonb('tomorrow').$type<{ en: string; vi: string; tag: string }[]>(),
+  /** Điểm theo rubric của vai phiên (interview/reason), chấm lúc trích xuất. */
+  scores: jsonb('scores').$type<SessionScores>(),
   liveModel: text('live_model'),
   mode: text('mode', { enum: SESSION_MODES }),
   /** Vai AI của phiên — giữ lại để rebrief không âm thầm đổi về coach. */
