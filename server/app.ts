@@ -32,6 +32,8 @@ export const eventsSchema = z.object({
         // Thiếu field này thì zod lặng lẽ bỏ nó đi và cả chỉ số độ trễ không
         // bao giờ được lưu — không lỗi, không cảnh báo.
         firstWordMs: z.number().int().min(0).max(600_000).optional(),
+        // Không khai báo thì zod bỏ field này âm thầm, idempotency mất tác dụng.
+        key: z.string().min(1).max(120).optional(),
       }),
     )
     .max(200)

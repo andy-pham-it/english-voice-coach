@@ -109,6 +109,11 @@ export const turns = pgTable('turns', {
    * đến trễ 0,3–0,8s nên sẽ thổi phồng chỉ số này.
    */
   firstWordMs: integer('first_word_ms'),
+  /**
+   * Idempotency key do client gửi (`<sessionId>:<lineId>`). Retry sau timeout
+   * ở phía server sẽ trùng key này và bị bỏ qua bởi unique index bên dưới.
+   */
+  turnKey: text('turn_key'),
   audioMs: integer('audio_ms'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   search: tsvector('search').generatedAlwaysAs(
@@ -117,6 +122,7 @@ export const turns = pgTable('turns', {
 }, (t) => [
   index('turns_search_idx').using('gin', t.search),
   index('turns_session_idx').on(t.sessionId, t.createdAt),
+  uniqueIndex('turns_session_key_idx').on(t.sessionId, t.turnKey),
   check('turns_role_check', sql`${t.role} in ('user', 'assistant')`),
 ]);
 

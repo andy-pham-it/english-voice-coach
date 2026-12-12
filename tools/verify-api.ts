@@ -164,18 +164,16 @@ try {
 
   // 8. events
   audioSec = 12;
+  const eventsPayload = {
+    turns: [
+      { role: 'user', text: 'Yesterday I go to the planning meeting.', audioMs: 6000, key: 'dup-a' },
+      { role: 'assistant', text: 'Say I went to the planning meeting. Past tense after yesterday.', key: 'dup-b' },
+    ],
+    usage: { audioSec, tokens: 120 },
+  };
   const events = await call(
     `/api/session/${sessionId}/events`,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        turns: [
-          { role: 'user', text: 'Yesterday I go to the planning meeting.', audioMs: 6000 },
-          { role: 'assistant', text: 'Say I went to the planning meeting. Past tense after yesterday.' },
-        ],
-        usage: { audioSec, tokens: 120 },
-      }),
-    },
+    { method: 'POST', body: JSON.stringify(eventsPayload) },
     cookie,
   );
   const eventsBody = await events.json();
@@ -184,6 +182,15 @@ try {
     events.status === 200 && eventsBody.turns === 2 && eventsBody.audioSec === audioSec,
     JSON.stringify(eventsBody),
   );
+
+  // 8b. Retry cùng batch (timeout sau khi server đã ghi) không insert lại.
+  const retry = await call(
+    `/api/session/${sessionId}/events`,
+    { method: 'POST', body: JSON.stringify(eventsPayload) },
+    cookie,
+  );
+  const retryBody = await retry.json();
+  check('events trùng key → 0 turn mới', retry.status === 200 && retryBody.turns === 0, JSON.stringify(retryBody));
 
   // 9. history: chỉ đọc, không tốn LLM
   const list = await call('/api/sessions?limit=5', {}, cookie);

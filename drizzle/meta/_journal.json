@@ -50,6 +50,13 @@
       "when": 1795526276657,
       "tag": "0006_reason_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797081283321,
+      "tag": "0007_shallow_bishop",
+      "breakpoints": true
     }
   ]
 }

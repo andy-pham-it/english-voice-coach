@@ -70,7 +70,7 @@ export async function getRecap(db: Db): Promise<Recap> {
     .select({ phrase: vocab.phrase })
     .from(vocab)
     .where(sql`${vocab.nextReview} is null or ${vocab.nextReview} <= now()`)
-    .orderBy(desc(vocab.count))
+    .orderBy(sql`${vocab.nextReview} asc nulls last`, desc(vocab.count))
     .limit(3);
 
   return {
@@ -166,6 +166,8 @@ export interface TurnEvent {
   createdAt?: string;
   /** Chỉ ở role='user': ms từ lúc AI nói xong tới tiếng đầu tiên. */
   firstWordMs?: number;
+  /** Idempotency key (`<sessionId>:<lineId>`) để retry không insert trùng. */
+  key?: string;
 }
 
 export interface UsageEvent {
@@ -185,18 +187,27 @@ export async function appendEvents(
   }
 
   const rows = (events.turns ?? []).filter((t) => t.text.trim().length > 0);
-  if (rows.length) {
-    await db.insert(turns).values(
-      rows.map((t) => ({
-        sessionId,
-        role: t.role,
-        text: t.text,
-        audioMs: t.audioMs ?? null,
-        firstWordMs: t.role === 'user' ? (t.firstWordMs ?? null) : null,
-        createdAt: t.createdAt ? new Date(t.createdAt) : new Date(),
-      })),
-    );
-  }
+  // Retry sau khi response timeout ở client nhưng server đã ghi sẽ trùng
+  // turnKey: onConflictDoNothing biến lần gửi lại thành 0 row mới thay vì
+  // nhân đôi transcript. Row không có key giữ nguyên hành vi cũ (NULL không
+  // xung đột trong unique index).
+  const inserted = rows.length
+    ? await db
+        .insert(turns)
+        .values(
+          rows.map((t) => ({
+            sessionId,
+            role: t.role,
+            text: t.text,
+            audioMs: t.audioMs ?? null,
+            firstWordMs: t.role === 'user' ? (t.firstWordMs ?? null) : null,
+            turnKey: t.key ?? null,
+            createdAt: t.createdAt ? new Date(t.createdAt) : new Date(),
+          })),
+        )
+        .onConflictDoNothing({ target: [turns.sessionId, turns.turnKey] })
+        .returning({ id: turns.id })
+    : [];
 
   const audioSec = Math.round(events.usage?.audioSec ?? 0);
   const tokens = Math.round(events.usage?.tokens ?? 0);
@@ -214,7 +225,7 @@ export async function appendEvents(
       });
   }
 
-  return { turns: rows.length, audioSec, tokens };
+  return { turns: inserted.length, audioSec, tokens };
 }
 
 export interface LatencyStats {
@@ -427,7 +438,7 @@ export async function getContext(db: Db): Promise<ContextPayload> {
     })
     .from(vocab)
     .where(sql`${vocab.nextReview} is null or ${vocab.nextReview} <= now()`)
-    .orderBy(desc(vocab.count))
+    .orderBy(sql`${vocab.nextReview} asc nulls last`, desc(vocab.count))
     .limit(10);
 
   const day = new Date().toISOString().slice(0, 10);

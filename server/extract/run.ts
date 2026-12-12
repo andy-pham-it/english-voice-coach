@@ -343,7 +343,8 @@ export async function extractAndStore(
     .select({ role: turns.role, text: turns.text })
     .from(turns)
     .where(eq(turns.sessionId, sessionId))
-    .orderBy(turns.createdAt);
+    // id là thứ tự ghi nhận; createdAt có thể bằng nhau/lệch đồng hồ client.
+    .orderBy(turns.id);
 
   if (!rows.length) throw new Error(`Session ${sessionId} không có lượt nào để trích xuất`);
 
