@@ -4,7 +4,7 @@ import { mistakes, sessions, turns, usageDaily, vocab, type Session, type Sessio
 import type { CoachMode } from '../db/schema.js';
 import { env } from '../env.js';
 import { composeBrief, DEFAULT_PROFILE } from '../memory/brief.js';
-import { buildLiveConfig, LIVE_MODEL, nextLiveModel } from '../live/config.js';
+import { buildLiveConfig, LIVE_MODEL, rebriefModel } from '../live/config.js';
 import { createLiveToken, liveSocketUrl } from '../live/token.js';
 import { extractAndStore } from '../extract/run.js';
 import { learnerProfile } from '../db/schema.js';
@@ -375,7 +375,7 @@ export async function rebrief(
   if (session.status !== 'active') {
     throw Object.assign(new Error(`session đang ở trạng thái ${session.status}`), { status: 409 });
   }
-  const model = nextLiveModel(opts?.fallbackFrom);
+  const model = rebriefModel(session.liveModel, opts?.fallbackFrom);
   if (!model) throw Object.assign(new Error('no live model available'), { status: 503 });
 
   const recentRows = await db

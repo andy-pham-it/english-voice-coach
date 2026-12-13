@@ -49,6 +49,16 @@ export function selectFlushable(lines: Line[], opts: { final: boolean }): Line[]
   return out;
 }
 
+/**
+ * Server idempotency key for one flushed line. Line ids restart at 1 on
+ * every Session mount, so session+line alone collide after a real remount
+ * (tab switch, page reload): the mount token makes keys unique per mount
+ * while staying stable for retries within the same mount.
+ */
+export function turnKey(sessionId: number, mountToken: string, lineId: number): string {
+  return `${sessionId}:${mountToken}:${lineId}`;
+}
+
 /** A pending first-word latency is usable only within 60s of being measured. */
 export function takePendingFirstWord(
   pending: { ms: number; at: number } | null,

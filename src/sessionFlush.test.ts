@@ -4,6 +4,7 @@ import {
   closeLastLine,
   selectFlushable,
   takePendingFirstWord,
+  turnKey,
   type Line,
 } from './sessionFlush';
 
@@ -73,5 +74,16 @@ describe('takePendingFirstWord', () => {
   it('returns null when empty or stale', () => {
     expect(takePendingFirstWord(null, 2_000)).toBeNull();
     expect(takePendingFirstWord({ ms: 420, at: 0 }, 61_000)).toBeNull();
+  });
+});
+
+describe('turnKey', () => {
+  it('differs across mounts for the same line id', () => {
+    expect(turnKey(7, 'mount-a', 1)).not.toBe(turnKey(7, 'mount-b', 1));
+  });
+
+  it('is stable for retries within one mount', () => {
+    expect(turnKey(7, 'mount-a', 3)).toBe(turnKey(7, 'mount-a', 3));
+    expect(turnKey(7, 'mount-a', 3)).toBe('7:mount-a:3');
   });
 });

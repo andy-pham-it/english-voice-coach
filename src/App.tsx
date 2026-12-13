@@ -7,6 +7,7 @@ import {
   closeLastLine,
   selectFlushable,
   takePendingFirstWord,
+  turnKey,
   type Line,
 } from './sessionFlush';
 import { createUsageTracker } from './usageDelta';
@@ -282,6 +283,9 @@ function Session({ onFinished }: { onFinished: () => void }) {
   /** Delta usage chưa commit; generation tăng mỗi lần nối socket mới. */
   const usageTrackerRef = useRef(createUsageTracker());
   const usageGenRef = useRef(0);
+  /** Random per-mount token for turn idempotency keys (line ids restart per mount). */
+  const mountTokenRef = useRef('');
+  const mountedRef = useRef(true);
 
   linesRef.current = lines;
 
@@ -331,11 +335,12 @@ function Session({ onFinished }: { onFinished: () => void }) {
       const usage = usageTrackerRef.current.takeDelta();
       const hasUsage = usage.audioSec > 0 || usage.tokens > 0;
       if (pending.length === 0 && !hasUsage) return true;
+      if (!mountTokenRef.current) mountTokenRef.current = Math.random().toString(36).slice(2, 10);
       const turns: TurnEvent[] = pending.map((l) => ({
         role: l.role,
         text: l.text,
         createdAt: l.createdAt,
-        key: `${started.id}:${l.id}`,
+        key: turnKey(started.id, mountTokenRef.current, l.id),
         ...(l.role === 'user' && l.firstWordMs !== undefined ? { firstWordMs: l.firstWordMs } : {}),
       }));
       try {
@@ -368,6 +373,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
         usageGenRef.current += 1;
         usageTrackerRef.current.reset();
         const { live: fresh, model } = await api.rebrief(id);
+        if (!mountedRef.current) return;
         startedRef.current!.model = model;
         live.reconnect(fresh.socket, model);
         setNotice('đã nối lại — cứ nói tiếp');
@@ -421,6 +427,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
                 usageGenRef.current += 1;
                 usageTrackerRef.current.reset();
                 const result = await api.rebrief(id, currentModel);
+                if (!mountedRef.current) return;
                 startedRef.current!.model = result.model;
                 setNotice('đang chuyển sang model dự phòng…');
                 live.reconnect(result.live.socket, result.model);
@@ -455,6 +462,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
   );
 
   useEffect(() => {
+    mountedRef.current = true;
     if (disconnectTimerRef.current) {
       clearTimeout(disconnectTimerRef.current);
       disconnectTimerRef.current = null;
@@ -488,6 +496,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
     const flusher = setInterval(() => void flush(), 15_000);
     return () => {
       cancelled = true;
+      mountedRef.current = false;
       clearInterval(timer);
       clearInterval(flusher);
       // Rời màn Session (đổi tab): đóng mic/socket sau 300ms grace. Remount
@@ -531,18 +540,26 @@ function Session({ onFinished }: { onFinished: () => void }) {
     if (ending) return;
     setEnding(true);
     autoRef.current.ended = true;
-    // Đoạn cuối phải tới server trước khi đóng socket/kết thúc phiên. Gửi hỏng
-    // thì thử lại đúng một lần; vẫn hỏng thì dừng ở đây (không disconnect,
-    // không api.end) để người dùng bấm Kết thúc thử lại, thay vì mất lượt nói.
+    // Đóng băng lượt đang mở rồi disconnect TRƯỚC khi flush cuối: chunk đến
+    // muộn trong lúc POST không còn nối vào dòng đã gửi. Đoạn cuối phải tới
+    // server trước khi api.end; gửi hỏng thì thử lại đúng một lần, và nếu
+    // trong lúc chờ có dòng mới thì gửi tiếp cho tới khi ổn định.
+    linesRef.current = closeLastLine(linesRef.current);
+    setLines(linesRef.current);
+    liveRef.current?.disconnect();
     let flushed = await flush({ final: true });
     if (!flushed) flushed = await flush({ final: true });
+    let guard = 0;
+    while (flushed && linesRef.current.length > sentRef.current && guard++ < 5) {
+      flushed = await flush({ final: true });
+    }
+    if (flushed && linesRef.current.length > sentRef.current) flushed = false;
     if (!flushed) {
       autoRef.current.ended = false;
       setEnding(false);
       setError('Chưa gửi được đoạn cuối — bấm “Kết thúc” để thử lại.');
       return;
     }
-    liveRef.current?.disconnect();
     const id = startedRef.current?.id;
     if (id) {
       try {
@@ -569,6 +586,7 @@ function Session({ onFinished }: { onFinished: () => void }) {
       usageGenRef.current += 1;
       usageTrackerRef.current.reset();
       const { live, model } = await api.rebrief(id);
+      if (!mountedRef.current) return;
       startedRef.current!.model = model;
       liveRef.current?.reconnect(live.socket, model);
     } catch (e) {

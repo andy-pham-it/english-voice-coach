@@ -242,6 +242,9 @@ export function createApp() {
         items: result.extraction.corrections,
         phrases: result.extraction.new_phrases.map((p) => p.en),
         tomorrow: result.extraction.tomorrow,
+        scores: result.extraction.rubric.length
+          ? { rubric: result.extraction.rubric, modelAnswer: result.extraction.model_answer }
+          : null,
       });
     } catch (error) {
       return fail(c, error);

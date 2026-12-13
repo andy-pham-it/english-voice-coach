@@ -21,6 +21,16 @@ export function nextLiveModel(failed?: string): string | null {
   return list[idx + 1] ?? null;
 }
 
+/**
+ * Model cho một lần rebrief: có `fallbackFrom` (model vừa chết trước setup)
+ * thì tiến tới model kế tiếp; không có thì giữ nguyên model của session —
+ * rebrief thường không được âm thầm quay về model chính.
+ */
+export function rebriefModel(current: string | null | undefined, fallbackFrom?: string): string | null {
+  if (fallbackFrom) return nextLiveModel(fallbackFrom);
+  return current ?? LIVE_MODEL;
+}
+
 export const DEFAULT_VOICE = 'Puck';
 
 /**
